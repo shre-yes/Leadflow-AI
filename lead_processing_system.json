@@ -1,0 +1,411 @@
+{
+  "name": "Lead Segregation System",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1c97FeJRASIrkiR-69k-t0I4DRfABLmQ3Xy7bZMQxM5I",
+          "mode": "list",
+          "cachedResultName": "Lead Generations",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1c97FeJRASIrkiR-69k-t0I4DRfABLmQ3Xy7bZMQxM5I/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1317877758,
+          "mode": "list",
+          "cachedResultName": "AMZ Prep Form Responses",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1c97FeJRASIrkiR-69k-t0I4DRfABLmQ3Xy7bZMQxM5I/edit#gid=1317877758"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        416
+      ],
+      "id": "b03d3753-5ac9-461c-8614-935aabc2105f",
+      "name": "Google Sheets Trigger",
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "0GaemucRu4Uje7g4",
+          "name": "Google Sheets Trigger OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "output_items = []\n\nfor item in _items:\n    data = item[\"json\"]\n    score = 0\n  \n    # Normalize keys to avoid hidden character / spacing issues\n    normalized = {k.strip().lower(): v for k, v in data.items()}\n\n    monthly_volume = normalized.get(\"estimated monthly order volume\",0)\n    job_level      = normalized.get(\"your organizational level\", \"\")\n    needs          = normalized.get(\"business needs\", [])\n  \n    # 1. Score by Volume\n    if monthly_volume > 10000:\n        score += 4\n    elif 1000 <= monthly_volume <= 10000:\n        score += 2\n    else:\n        score += 1\n\n    # 2. Score by Job Title/Level\n  \n    high_authority = [\n        \"Owners / Board of Directors\",\n        \"Top-Level Management (Executives)\",\n        \"Senior Management (VP, Directors)\"\n    ]\n    if job_level in high_authority:\n        score += 2\n\n    # 3. Score by Business Needs\n    if isinstance(needs, str):\n        needs = [n.strip() for n in needs.split(\",\") if n.strip()]\n    if len(needs) >= 3:\n        score += 2\n    elif len(needs) >= 2:\n        score += 1\n\n    # 4. Assign Priority\n    if score >= 6:\n        data[\"priority\"] = \"🔥 HOT\"\n    elif score >= 4:\n        data[\"priority\"] = \"🟡 WARM\"\n    else:\n        data[\"priority\"] = \"❄️ COLD\"\n\n    data[\"total_score\"] = score\n    output_items.append({\"json\": data})\n\nreturn output_items"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        416
+      ],
+      "id": "767202f1-73eb-4463-9b63-4ab6b60a1f2c",
+      "name": "Lead Prioritizer"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3ef0487d-a52d-4541-9ff3-7e3f802d3480",
+              "leftValue": "={{ $('Lead Prioritizer').item.json.priority }}",
+              "rightValue": "🔥 HOT",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        416
+      ],
+      "id": "c8a3a9f1-7d1e-494c-b46f-97257667b8a7",
+      "name": "Priority Checker"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0ARF5SSJF9",
+          "mode": "list",
+          "cachedResultName": "hot_leads"
+        },
+        "text": "={{ $('Lead Prioritizer').item.json.priority }} LEAD — Tier A (Score: 8/8)\n\n👤 {{ $('Lead Prioritizer').item.json['Full Name'] }} ({{ $('Lead Prioritizer').item.json.Designation }})\n📧 {{ $('Lead Prioritizer').item.json.Email }} | 📞 {{ $('Lead Prioritizer').item.json['Phone Number'] }}\n🏢 Company: {{ $('Lead Prioritizer').item.json.Company }}\n🏭 Industry: {{ $('Lead Prioritizer').item.json.Industry }}\n📦 Volume: {{ $('Lead Prioritizer').item.json['Estimated Monthly Order Volume'] }} orders/month\n\n🧾Summary: {{ $('Basic LLM Chain').item.json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "link_names": false,
+          "unfurl_media": true,
+          "sendAsUser": ""
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        736,
+        336
+      ],
+      "id": "71f992bc-2851-4a97-8b30-55a5fa5318c8",
+      "name": "High Priority Leads",
+      "webhookId": "9b456381-e7a3-4926-a177-5e4293a8ee11",
+      "credentials": {
+        "slackApi": {
+          "id": "Zik7FMz7h8N0Xoog",
+          "name": "Slack account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "groq/compound",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        128,
+        624
+      ],
+      "id": "d9ab6a3e-0ba2-49f1-967c-8dc968090eb5",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "phpkidoUWmwyLYsV",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Designation : {{ $json.Designation || 'N/A' }}\nCompany: {{ $json.Company || 'N/A' }}\nIndustry: {{ $json.Industry || 'N/A' }}\nBusiness Needs: {{ $json['Business Needs'] || 'N/A' }}\nVolume: {{ $json['Estimated Monthly Order Volume'] || 'N/A' }}\nSpecial Requirements: {{ $json['Special Requirements (If Any)'] || 'N/A'  }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Summarize lead info into one business-friendly sentence. Use only provided facts. No headings, reasoning, or preamble. Return plain text only."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        144,
+        416
+      ],
+      "id": "03c86c25-3c99-47e1-84a4-1f3c2594cb14",
+      "name": "Basic LLM Chain",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1c97FeJRASIrkiR-69k-t0I4DRfABLmQ3Xy7bZMQxM5I",
+          "mode": "list",
+          "cachedResultName": "Lead Generations",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1c97FeJRASIrkiR-69k-t0I4DRfABLmQ3Xy7bZMQxM5I/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1568269389,
+          "mode": "list",
+          "cachedResultName": "All Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1c97FeJRASIrkiR-69k-t0I4DRfABLmQ3Xy7bZMQxM5I/edit#gid=1568269389"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Full Name": "={{ $('Lead Prioritizer').item.json['Full Name'] }}",
+            "Company": "={{ $('Lead Prioritizer').item.json.Company }}",
+            "Email": "={{ $('Lead Prioritizer').item.json.Email }}",
+            "Phone Number": "={{ $('Lead Prioritizer').item.json['Phone Number'] }}",
+            "Designation": "={{ $('Lead Prioritizer').item.json.Designation }}",
+            "Estimated Monthly Order Volume": "={{ $('Lead Prioritizer').item.json['Estimated Monthly Order Volume'] }}",
+            "Requested services": "={{ $('Lead Prioritizer').item.json['Business Needs'] }}",
+            "Priority": "={{ $('Lead Prioritizer').item.json.priority }}",
+            "Summary ": "={{ $('Basic LLM Chain').item.json.text }}",
+            "Priority Score": "={{ $('Lead Prioritizer').item.json.total_score }}",
+            "Date": "={{ new Date($('Google Sheets Trigger').item.json.Timestamp).toLocaleDateString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority Score",
+              "displayName": "Priority Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Full Name",
+              "displayName": "Full Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone Number",
+              "displayName": "Phone Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Designation",
+              "displayName": "Designation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estimated Monthly Order Volume",
+              "displayName": "Estimated Monthly Order Volume",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Requested services",
+              "displayName": "Requested services",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary ",
+              "displayName": "Summary ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        736,
+        512
+      ],
+      "id": "c3630196-5bb9-4249-a139-3a15e63ba4bd",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "pUaDpzwEH2smbW2c",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Lead Prioritizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Prioritizer": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Priority Checker": {
+      "main": [
+        [
+          {
+            "node": "High Priority Leads",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Priority Checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8a64ead5-a7bc-4aff-aa46-c22037a13c18",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "241d162092e8b434228722d1c96109768a07d9e64431602972175178bbceea4f"
+  },
+  "id": "fduqtUE9p3a6MbNe",
+  "tags": []
+}
